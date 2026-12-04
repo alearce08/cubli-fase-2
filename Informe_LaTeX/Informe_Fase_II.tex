@@ -1,0 +1,306 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+
+\renewcommand{\abstractname}{Resumen}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Cuadro}
+\renewcommand{\refname}{Bibliografía}
+\usepackage[margin=0.90in]{geometry}
+\usepackage{amsmath,array,booktabs,graphicx,pdfpages,url}
+\graphicspath{{../Figuras/}}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{1em}
+\setlength{\emergencystretch}{3em}
+\newcommand{\grados}{^\circ}
+\newcommand{\torque}{\mathrm{N\,m}}
+\title{\textbf{Diseño e implementación de control para un cubo con rueda de reacción}\\
+\large Proyecto Final -- Fase 2, Laboratorio de Control Automático}
+\author{Alejandro Arce \qquad Mauro Navarro \qquad Gabriel Alfaro\\[4pt]
+\normalsize Instituto Tecnológico de Costa Rica -- Grupo 50}
+\date{\normalsize II semestre de 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Se construyó un cubo con rueda de reacción accionada por un motor Nidec, un MPU6050 y una ESP32-S3. El PID digital envía una consigna PFM limitada a 5000 Hz. El equipo observó intervalos de balance de aproximadamente 3 a 4 s, seguidos por la caída. El registro del ensayo definitivo mostró que la consigna alcanzó su límite antes del corte angular. En la simulación, el LQR con par limitado cumplió el tiempo de establecimiento, pero superó la excursión permitida. De cinco modelos empíricos evaluados, el de segundo orden obtuvo un ajuste de $43.87\,\%$ en el tramo reservado.
+\end{abstract}
+
+\noindent\textbf{Palabras clave.} Control automático, PID, rueda de reacción, péndulo invertido, ESP32-S3, MPU6050.
+
+\section{Introducción}
+Un cubo con rueda de reacción constituye una planta mecánica inestable. Cuando el cuerpo se desvía de su equilibrio, la gravedad tiende a aumentar su inclinación. Al acelerar o desacelerar una rueda interna, el motor produce un par de reacción sobre la estructura que puede utilizarse para contrarrestar esta desviación. Este principio está relacionado con los sistemas de péndulo invertido con rueda de reacción \cite{bobrow,ogata}.
+
+En la Fase 1 se planteó el movimiento en un plano con apoyo sobre una arista \cite{faseuno}. En la Fase 2 se construyó y ensayó el prototipo entregado. Los archivos de ensayo registran el ángulo, la velocidad angular y la orden al motor. El tiempo de los registros se cuenta desde el armado del control.
+
+\subsection{Objetivos de control}
+El objetivo general es implementar y evaluar un controlador digital que reduzca la desviación respecto a la posición de equilibrio. Para la prueba de regulación desde $5\grados$, se conservaron las metas de la Fase 1. La referencia es $0\grados$, el tiempo de establecimiento debe ser de hasta 4 s dentro de $\pm0.1\grados$, la excursión al lado opuesto no debe superar $0.5\grados$ y el error final debe ser inferior o igual a $0.1\grados$. Las metas se evaluaron en simulación desde la condición inicial indicada. El desempeño del prototipo se analiza con sus registros de ensayo.
+
+\clearpage
+
+\section{Construcción y descripción de la planta}
+Las piezas estructurales se imprimieron en PETG y se unieron para formar el cubo abierto. El montaje tiene dimensiones exteriores reportadas de aproximadamente $15\times15\times15$ cm. Se instaló una rueda de reacción con un motor Nidec. La PCB tiene espacio para la ESP32-S3, un regulador lineal 7805 y dos conectores de motor. En estas pruebas se utilizó un único motor. El MPU6050 se conectó por I\textsuperscript{2}C y se utilizó para estimar la inclinación y medir la velocidad angular del cuerpo.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[height=2.02in]{prototipo_cubo_frontal.png}\hspace{0.45in}%
+\includegraphics[height=2.02in]{prototipo_cubo_prueba.png}
+\caption{Montaje del prototipo y posición en una de las pruebas.}
+\end{figure}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[height=1.68in]{piezas_petg.jpeg}\hspace{0.55in}%
+\includegraphics[height=1.68in]{diseno_pcb.jpeg}
+\caption{Piezas impresas y diseño de la PCB del prototipo.}
+\end{figure}
+
+Los adjuntos incluyen el plano de conjunto, las láminas acotadas de las piezas, los ocho modelos STEP y el F3D de la rueda. El plano de conjunto toma como cota nominal los 152 mm de las caras del CAD, frente a los 15 cm aproximados reportados para el montaje. También muestra el patrón común de fijación de la cara y el soporte del motor. La vista axial muestra la disposición relativa de la rueda, el motor y su soporte.
+
+\clearpage
+
+\section{Obtención del modelo empírico}
+Para la identificación se utilizó el registro histórico de 8000 Hz. Se tomó la orden PFM normalizada a 8000 Hz como entrada y la inclinación en radianes como salida. Se conservaron 126 muestras hasta $t=2.50$ s, antes de la saturación final y la parada. Se retiró la componente media de las señales en ese tramo. De las muestras resultantes, 88 se usaron para estimación y 38 para evaluar el ajuste mediante simulación. Ambos tramos pertenecen al mismo ensayo con el PID activo.
+
+\begin{table}[!ht]
+\centering
+\caption{Ajuste obtenido en MATLAB R2026a. EE corresponde a espacio de estados.}
+\begin{tabular}{lrrr}
+\toprule
+Modelo & Estimación (\%) & Tramo reservado (\%) & RMSE ($^\circ$)\\
+\midrule
+TF de segundo orden & 70.65 & 43.87 & 0.831\\
+TF de tercer orden & 65.70 & $-1.24$ & 1.499\\
+EE de segundo orden & $-407.08$ & 33.96 & 0.978\\
+EE de tercer orden & 71.20 & $-3.62$ & 1.534\\
+ARX(2,2,1) & 46.20 & 9.32 & 1.342\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La función de transferencia de segundo orden dio el mayor ajuste sobre el tramo reservado. Su expresión, con salida en radianes y entrada normalizada, es
+\begin{equation}
+G_{\mathrm{emp}}(s)=\frac{0.6729}{s^2+0.1328s+6.0290}.
+\end{equation}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=.96\linewidth]{validacion_empirica.pdf}
+\caption{Salida medida y respuesta de la TF de segundo orden en las 38 muestras reservadas del ensayo de 8000 Hz.}
+\end{figure}
+
+La función se utilizó como aproximación local en la simulación discreta. El ajuste describe la respuesta en el tramo reservado del ensayo de 8000 Hz, obtenido con el PID activo. Su alcance queda limitado a ese registro en lazo cerrado.
+
+\clearpage
+
+\section{Diseño e implementación del controlador}
+
+\subsection{Modelo matemático de referencia}
+Se define $\theta$ como la inclinación del cuerpo respecto a la vertical superior y $\phi$ como el giro de la rueda relativo al cuerpo. Sean $I_p$ la inercia efectiva respecto al apoyo, $I_w$ la inercia axial de la rueda, $b$ y $b_w$ los coeficientes de fricción viscosa y $c=Mgl$ el coeficiente gravitacional. Las ecuaciones del modelo son
+\begin{align}
+(I_p+I_w)\ddot\theta+I_w\ddot\phi-c\sin\theta+b\dot\theta &= 0,\\
+I_w(\ddot\theta+\ddot\phi)+b_w\dot\phi &= \tau.
+\end{align}
+El par $\tau$ actúa internamente entre el cuerpo y la rueda. Al despejar $\ddot\theta$ aparece el término $-\tau/I_p$ en la aceleración del cuerpo. Al aproximar $\sin\theta\approx\theta$ se obtiene el modelo lineal $\dot x=Ax+B\tau$ con $x=[\theta,\dot\theta,\phi,\dot\phi]^{\mathsf T}$.
+
+La Fase 1 propuso $m_p=0.40$ kg, $m_w=0.15$ kg, $l=0.15$ m, $I_p=2.00\times10^{-3}$ kg\,m$^2$ e $I_w=1.25\times10^{-4}$ kg\,m$^2$. Con estas definiciones, el teorema de ejes paralelos exige $I_p+I_w\geq(m_p+m_w)l^2$. Los valores propuestos dan $0.002125<0.012375$ kg\,m$^2$. Se conservaron estos parámetros nominales para comparar los resultados con la simulación de la Fase 1. La interpretación de los resultados teóricos se limita a ese modelo.
+
+\subsection{Diseño teórico y control implementado}
+
+En la simulación teórica se empleó realimentación de estados, $\tau=-Kx$. Se calcularon polos de referencia mediante LQR y las ganancias mediante asignación de polos, con el procedimiento de Fase 1. En la simulación limitada, el par aplicado es $\operatorname{sat}_{[-0.5,\,0.5]}(-Kx)$ en $\torque$.
+
+Para el prototipo se utiliza el PID digital de \path{control_cubo_esp32.ino}, tomado de \path{FASE_II.zip}. Su límite de PFM es de 5000 Hz. La demanda se calcula a partir de la inclinación y la velocidad angular filtrada:
+\begin{equation}
+d[k]=K_p\theta[k]+K_d\omega[k]+I[k].
+\end{equation}
+El ciclo de control es de 5 ms. El firmware combina la lectura del acelerómetro y del giróscopo y resta el cero capturado al pulsar BOOT. La contribución integral se limita y se actualiza con un criterio anti-windup. El signo de la demanda determina el sentido y su magnitud determina la frecuencia PFM. Hay un umbral para iniciar el giro y otro para detenerlo. Antes de invertir, el programa apaga los pulsos y mantiene el freno al menos 20 ms. El apéndice~\ref{ap:codigo} muestra los fragmentos asociados.
+
+\begin{table}[!ht]
+\centering
+\caption{Configuración del firmware utilizado en la Fase 2.}
+\begin{tabular}{lr}
+\toprule
+Parámetro & Valor\\
+\midrule
+$K_p$, $K_i$, $K_d$ & 350, 400, 50\\
+Límite de integral & $\pm1200$\\
+Período nominal del control & 5 ms\\
+Umbrales de demanda para iniciar y detener & 150 y 75\\
+Freno previo a una inversión & 20 ms\\
+Frecuencia PFM máxima en magnitud & 5000 Hz\\
+Umbral de parada angular & $35\grados$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+
+\section{Resultados}
+
+\subsection{Ensayos físicos con el PID}
+El ensayo del firmware de Fase 2 es el de 5000 Hz. Se conserva el registro previo de 8000 Hz para la identificación empírica. El intervalo entre muestras fue de 20 ms. El registro de 5000 Hz comienza a los 300 ms y el histórico comienza en cero. Durante las pruebas el equipo observó que el cubo se mantuvo cerca de la vertical aproximadamente 3 a 4 s antes de caer. La duración es una estimación de la observación del equipo. Los CSV no marcan el instante de liberación ni permiten medir ese intervalo desde que se soltó el cubo.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=.94\linewidth]{ensayos_pid.pdf}
+\caption{Inclinación, velocidad angular del cuerpo y orden PFM del prototipo. Las marcas verticales señalan el límite de frecuencia alcanzado y el corte en el ensayo de Fase 2.}\label{fig:ensayos}
+\end{figure}
+
+En el ensayo definitivo, la orden llegó a $-5000$ Hz a los $3.260$ s, con una inclinación de $-6.40\grados$. El corte angular se registró 220 ms después, a los $3.480$ s, con $-35.61\grados$ y PFM en cero. En el ensayo histórico, el corte se registró a los $2.720$ s. Estos tiempos se cuentan desde el armado del controlador.
+
+\begin{table}[!ht]
+\centering
+\caption{Resumen de los registros físicos.}
+\begin{tabular}{lrrrr}
+\toprule
+Ensayo & Muestras & Inicio (s) & Fin (s) & Ángulo final\\
+\midrule
+5000 Hz & 160 & 0.300 & 3.480 & $-35.61\grados$\\
+8000 Hz (histórico) & 137 & 0.000 & 2.720 & $35.67\grados$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+
+\subsection{Comparación simulada con y sin control}
+En MATLAB se integró el modelo no lineal de la Fase 1 para tres casos. Los tres parten de $5\grados$ con las velocidades y la posición inicial de la rueda en cero. La respuesta sin control se aleja de la vertical. El LQR ideal reduce la inclinación, pero demanda inicialmente $8.37\ \torque$. La tercera respuesta incorpora el límite nominal de $0.50\ \torque$ en la ecuación de movimiento.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=.87\linewidth]{simulacion_teorica.pdf}
+\caption{Respuesta teórica sin control, con LQR ideal y con LQR limitado. Se muestran los tramos iniciales de simulaciones de 6 s. La línea punteada en la gráfica intermedia indica la excursión máxima de diseño.}
+\end{figure}
+
+\begin{table}[!ht]
+\centering
+\caption{Resultados del modelo no lineal desde $5\grados$.}
+\begin{tabular}{lrrr}
+\toprule
+Caso & Establecimiento a $\pm0.1\grados$ & Excursión mínima & Par pico\\
+\midrule
+LQR ideal & 0.281 s & $-0.703\grados$ & $8.37\ \torque$\\
+LQR limitado & 0.297 s & $-0.878\grados$ & $0.50\ \torque$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Se adjunta el modelo lineal en Simulink R2026a para reproducir los tres casos. Los dos casos compensados cumplieron en simulación el tiempo de establecimiento y el error final. Ambos excedieron la excursión al lado opuesto de $0.5\grados$. La comparación con y sin control se realizó en simulación. Los registros físicos disponibles corresponden al PID activo. Por ello, no se cuantificó experimentalmente una mejora frente a la caída libre.
+
+\clearpage
+
+\subsection{Simulación discreta sobre el modelo empírico}
+Se discretizó $G_{\mathrm{emp}}(s)$ con retención de orden cero y $T_s=0.020$ s. Se simuló un PD discreto con $K_p=18$, $K_d=4.5$ y límite de $\pm8000$ Hz. Con inclinación inicial de $3\grados$ el pico fue de 7540 Hz. Con $7\grados$ se alcanzó el límite. El límite de 8000 Hz corresponde a la simulación sobre el registro histórico. El firmware de Fase 2 ejecutó el PID con un límite de 5000 Hz.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=.93\linewidth]{pd_empirico.pdf}
+\caption{Respuesta del PD simulado sobre la TF identificada, desde $3\grados$ y $7\grados$.}
+\end{figure}
+
+\section{Análisis de resultados}
+
+\subsection{Evaluación de los objetivos de control}
+\begin{table}[!ht]
+\centering
+\caption{Metas desde $5\grados$ y evidencia de cumplimiento.}
+\label{tab:metas}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.26\linewidth}>{\raggedright\arraybackslash}p{.18\linewidth}>{\raggedright\arraybackslash}p{.18\linewidth}>{\raggedright\arraybackslash}p{.30\linewidth}@{}}
+\toprule
+Meta & LQR ideal & LQR limitado & Prototipo con PID\\
+\midrule
+Establecerse en $\pm0.1\grados$ en hasta 4 s & 0.281 s. Cumple. & 0.297 s. Cumple. & Sin establecimiento sostenido. El ensayo terminó por caída.\\
+\addlinespace[3pt]
+Excursión opuesta de hasta $0.5\grados$ & $0.703\grados$. Excede la meta. & $0.878\grados$. Excede la meta. & Sin ensayo equivalente desde $5\grados$.\\
+\addlinespace[3pt]
+Error final de hasta $0.1\grados$ & Menor que $0.001\grados$ a 6 s. & Menor que $0.001\grados$ a 6 s. & Sin equilibrio final que permita evaluarlo.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+
+\subsection{Respuesta del accionamiento}
+El motor Nidec recibe una orden PFM. El firmware modifica la frecuencia de los pulsos, mientras que en una orden PWM convencional la variable que se modifica es el ciclo de trabajo. El par de reacción depende de cómo acelera o desacelera la rueda ante esa orden.
+
+En el ensayo de 5000 Hz, la inclinación siguió aumentando en magnitud después de que la consigna alcanzó el límite, hasta que intervino la protección angular. Este comportamiento apunta a la respuesta del accionamiento como la principal limitación observada durante la recuperación. El registro contiene la consigna, el ángulo y la velocidad angular del cuerpo. Con esas señales no se puede medir el par desarrollado, aislar la causa de la caída ni determinar si un accionamiento distinto habría recuperado el equilibrio.
+
+\subsection{Alcance de las comparaciones}
+En el modelo teórico se compararon la caída libre, el LQR ideal y el LQR con límite de par desde la misma condición inicial de $5\grados$. La saturación aumentó la excursión de $0.703\grados$ a $0.878\grados$. Ese resultado corresponde a una simulación con parámetros nominales. Los registros físicos se obtuvieron todos con el PID activo.
+
+La función de transferencia de segundo orden dio el mayor ajuste entre los cinco modelos considerados. El $43.87\,\%$ corresponde a 38 muestras reservadas del mismo ensayo de 8000 Hz. El modelo sirve para ilustrar la respuesta alrededor de la región estudiada, con alcance limitado para pronosticar la caída o comparar configuraciones del actuador.
+
+\section{Conclusiones y recomendaciones}
+\begin{enumerate}
+\item Se construyó el prototipo y se implementó el PID digital con captura de cero, regulación de la consigna PFM y protección angular. El equipo observó intervalos breves de balance de aproximadamente 3 a 4 s. El cubo perdió el equilibrio y no se logró la estabilización sostenida.
+\item Con las hipótesis de la Fase 1, el LQR ideal y el limitado cumplieron el tiempo de establecimiento y el error final. La excursión angular superó la meta en ambos casos. En el prototipo, la orden alcanzó el límite de 5000 Hz durante la caída.
+\item Para una futura revisión del accionamiento, se recomienda registrar la velocidad de la rueda junto con la consigna PFM y marcar el instante de liberación. Esas señales permitirían evaluar por separado la respuesta del actuador y el desempeño del controlador.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\setlength{\itemsep}{1pt}
+\raggedright
+\bibitem{bobrow} F. Bobrow, B. A. Angelico y P. S. P. da Silva, \emph{The Cubli: Modeling and Nonlinear Control Utilizing Unit Complex Numbers}, arXiv:2009.14625, 2020.
+\bibitem{ogata} K. Ogata, \emph{Modern Control Engineering}, 5.a ed., Pearson, 2010.
+\bibitem{faseuno} A. Arce, M. Navarro y G. Alfaro, \emph{Modelado y propuesta de control de un cubo autoequilibrado de un eje}, informe de Fase 1, Instituto Tecnológico de Costa Rica, 2026.
+\bibitem{remrc} RemRC, \emph{Self-Balancing-Cube}. \url{https://github.com/remrc/Self-Balancing-Cube}.
+\end{thebibliography}
+
+\clearpage
+
+\appendix
+\section{Fragmentos de implementación}\label{ap:codigo}
+Los fragmentos se tomaron de \path{control_cubo_esp32.ino}, el firmware de 5000 Hz adjunto a la entrega.
+
+\subsection{Captura de cero y estimación}
+Al pulsar BOOT con el control desarmado, el programa espera a que el cubo permanezca quieto, promedia 200 muestras y guarda la referencia. Cada 5 ms, el filtro combina la integración del giróscopo con la estimación del acelerómetro y calcula la inclinación relativa a ese cero.
+\begin{verbatim}
+cero = envolver(baseCaptura + media);
+angulo = cero;
+theta = 0;
+ceroOK = true;
+
+// En el ciclo de control:
+theta = envolver(angulo - cero);
+\end{verbatim}
+
+\subsection{Cálculo digital del PID y salida PFM}
+El proporcional responde a la inclinación y el derivativo usa la velocidad angular filtrada. La integral se acumula hasta su límite de $\pm1200$ y se suspende durante las inversiones o si la demanda ya está saturada y el error empuja en el mismo sentido. Cuando se autoriza el giro, el signo fija la dirección y la magnitud se convierte en una orden PFM limitada a 5000 Hz.
+\begin{verbatim}
+float pd = c.kp * theta + c.kd * omega;
+float candidato = fmaxf(-c.integralMax,
+  fminf(c.integralMax, integral + c.ki * theta * dt));
+float limite = c.maximo - c.minimo;
+float previo = pd + integral;
+if (!invirtiendo && (fabsf(previo) < limite || previo * theta < 0)) {
+  integral = candidato;
+}
+\end{verbatim}
+
+\subsection{Frenado y corte angular}
+Al invertir, el control solicita el freno durante un mínimo de 20 ms. La rutina apaga los pulsos PFM antes de llevar la línea de freno a nivel bajo. Si el ángulo supera $35\grados$ en magnitud, el firmware llama a la rutina de parada y guarda el registro del ensayo.
+\begin{verbatim}
+quitarPFM();
+digitalWrite(FRENO, LOW);
+pinMode(FRENO, OUTPUT_OPEN_DRAIN);
+
+// Verificacion durante el control:
+if (fabsf(theta) > LIM_ANGULO) {
+  parar(F("ANGULO35"));
+  return;
+}
+\end{verbatim}
+
+\clearpage
+
+\section{Planos constructivos y archivos adjuntos}
+El programa \path{control_cubo_esp32.ino} conserva el contenido del firmware de \path{FASE_II.zip}. El CSV histórico de 8000 Hz y sus metadatos se incluyen para reproducir la identificación empírica.
+\begin{itemize}
+\item Se adjuntan los scripts de MATLAB, el modelo Simulink R2026a, el ensayo de 5000 Hz, el registro histórico de 8000 Hz, el firmware de Fase 2, fotografías y gráficas.
+\item Las láminas CON-01 y CON-02 documentan el conjunto y su montaje. Las láminas P-01 a P-09 contienen vistas y cotas de las piezas, junto con la referencia de la rueda. Los modelos CAD se entregan por separado dentro de los adjuntos.
+\item Las láminas documentan las dimensiones nominales del CAD. El esquema axial representa la disposición de las piezas del accionamiento.
+\end{itemize}
+
+\includepdf[pages=-,fitpaper=true]{../Planos/Plano_de_conjunto.pdf}
+\includepdf[pages=-,fitpaper=true]{../Planos/Planos_de_piezas.pdf}
+\end{document}
