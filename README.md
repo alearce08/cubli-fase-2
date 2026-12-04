@@ -26,7 +26,7 @@ En MATLAB se estimaron cinco estructuras con el registro histórico de 8000 Hz. 
 | [MATLAB/](MATLAB/) | Identificación, modelo empírico, simulaciones y resultados guardados |
 | [Simulink/](Simulink/) | Modelo de un eje en lazo abierto, LQR ideal y LQR con par limitado |
 | [CAD/](CAD/) y [Planos/](Planos/) | Sólidos de las piezas, rueda de reacción y planos del conjunto |
-| [Figuras/](Figuras/) e [Informe_LaTeX/](Informe_LaTeX/) | Evidencia del montaje, gráficas y fuente del informe |
+| [Figuras/](Figuras/) e [Informe/](Informe/) | Evidencia del montaje, gráficas y fuente del informe |
 | [Fichas_tecnicas/](Fichas_tecnicas/) | Documentación de los componentes y fuentes consultables |
 
 ## Reproducción
