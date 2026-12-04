@@ -38,8 +38,3 @@ En MATLAB se estimaron cinco estructuras con el registro histórico de 8000 Hz. 
 ## Video de demostración
 
 El enlace de YouTube se agregará después de publicar el video.
-
-## Referencias
-
-La geometría de referencia del Cubli se basa en el trabajo de [ReM-RC](https://github.com/remrc/Self-Balancing-Cube), con los archivos de referencia del autor en [Thingiverse](https://www.thingiverse.com/thing:6695891). El montaje documentado se adaptó para operar con una rueda de reacción.
-
