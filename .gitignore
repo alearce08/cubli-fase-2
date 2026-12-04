@@ -1,0 +1,9 @@
+/slprj/
+*.slxc
+*.asv
+*.mexw64
+*.aux
+*.log
+*.synctex.gz
+.DS_Store
+Thumbs.db
